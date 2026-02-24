@@ -1,0 +1,95 @@
+# =============================================================
+# HashiCorp Vault — Helm Chart values.yaml
+# PoC: Raft Integrated Storage + Snapshot Agent Sidecar
+# =============================================================
+# Chart: https://github.com/hashicorp/vault-helm
+# Snapshot Agent Image: argelbargel/vault-raft-snapshot-agent
+# =============================================================
+
+global:
+  enabled: true
+
+# -------------------------------------------------------------
+# Injector — not needed for this PoC
+# -------------------------------------------------------------
+injector:
+  enabled: false
+
+# -------------------------------------------------------------
+# Vault Server
+# -------------------------------------------------------------
+server:
+  # Single replica is fine for a local PoC
+  replicas: 1
+  affinity: null
+
+  # Resource limits (keep it light for Minikube)
+  resources:
+    requests:
+      memory: 256Mi
+      cpu: 250m
+    limits:
+      memory: 512Mi
+      cpu: 500m
+
+  # ----------------------------------------------------------
+  # Raft Integrated Storage
+  # ----------------------------------------------------------
+  ha:
+    enabled: true
+    replicas: 3
+
+    raft:
+      enabled: true
+      setNodeId: true
+
+      config: |
+        ui = true
+
+        listener "tcp" {
+          tls_disable = 1
+          address     = "[::]:8200"
+          cluster_address = "[::]:8201"
+        }
+
+        storage "raft" {
+          path    = "/vault/data"
+          node_id = "vault-0"
+        }
+
+        service_registration "kubernetes" {}
+
+  # ----------------------------------------------------------
+  # Persistent Volume for Raft data
+  # ----------------------------------------------------------
+  dataStorage:
+    enabled: true
+    size: 10Gi
+    storageClass: null   # use cluster default (standard on Minikube)
+    accessMode: ReadWriteOnce
+
+  # ----------------------------------------------------------
+  # Snapshot Agent Sidecar
+  # ----------------------------------------------------------
+  # Image: https://github.com/argelbargel/vault-raft-snapshot-agent
+  #
+  # The agent authenticates to Vault using the Kubernetes auth
+  # method (or a token). For simplicity in this PoC we use a
+  # VAULT_TOKEN env var that we populate after init.
+  #
+  # NOTE: host.minikube.internal resolves to the host machine
+  #       from inside any Minikube pod.
+  # ----------------------------------------------------------
+  # ----------------------------------------------------------
+  # Service Account (needed for Kubernetes auth later)
+  # ----------------------------------------------------------
+  serviceAccount:
+    create: true
+    name: "vault"
+
+# -------------------------------------------------------------
+# UI — enable the built-in web UI
+# -------------------------------------------------------------
+ui:
+  enabled: true
+  serviceType: NodePort
